@@ -1,0 +1,32 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "browser-automation-skills",
+  "displayName": "Browser Automation",
+  "version": "2.0.0",
+  "description": "Navigate, snapshot, interact, scrape, debug, audit, test, and record web pages via Antigravity's browser subagent, Chrome DevTools MCP, or Playwright CDP.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Open http://localhost:3000, inspect console errors and failed network requests, and capture a screenshot",
+    "Run a responsive visual check on https://example.com across mobile, tablet, and desktop viewports",
+    "Audit https://example.com for Core Web Vitals, accessibility issues, and broken links"
+  ],
+  "author": {
+    "name": "ForRiver23",
+    "url": "https://github.com/ForRiver23"
+  },
+  "homepage": "https://github.com/ForRiver23/browser-automation-skills",
+  "repository": "https://github.com/ForRiver23/browser-automation-skills",
+  "license": "MIT",
+  "keywords": [
+    "browser",
+    "automation",
+    "playwright",
+    "cdp",
+    "chrome-devtools",
+    "qa",
+    "testing",
+    "scraping",
+    "screenshot",
+    "lighthouse"
+  ]
+}

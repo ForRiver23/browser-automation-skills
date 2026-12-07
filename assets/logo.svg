@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="28" y1="28" x2="228" y2="228" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2563EB"/>
+      <stop offset="100%" stop-color="#0EA5E9"/>
+    </linearGradient>
+    <linearGradient id="cursor" x1="128" y1="112" x2="204" y2="208" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E0F2FE"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded 1:1 badge with ~10% transparent padding (26px margin) -->
+  <rect x="26" y="26" width="204" height="204" rx="44" fill="url(#bg)"/>
+  <!-- Browser frame -->
+  <rect x="52" y="58" width="152" height="122" rx="16" fill="#0F172A" fill-opacity="0.28" stroke="#FFFFFF" stroke-width="6"/>
+  <line x1="52" y1="88" x2="204" y2="88" stroke="#FFFFFF" stroke-width="5" stroke-opacity="0.9"/>
+  <!-- Traffic light dots -->
+  <circle cx="72" cy="73" r="4.5" fill="#F87171"/>
+  <circle cx="88" cy="73" r="4.5" fill="#FBBF24"/>
+  <circle cx="104" cy="73" r="4.5" fill="#34D399"/>
+  <!-- Address bar hint -->
+  <rect x="120" y="68" width="66" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.35"/>
+  <!-- Content skeleton lines -->
+  <rect x="70" y="106" width="62" height="10" rx="5" fill="#FFFFFF" fill-opacity="0.85"/>
+  <rect x="70" y="126" width="44" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.45"/>
+  <rect x="70" y="144" width="52" height="8" rx="4" fill="#FFFFFF" fill-opacity="0.45"/>
+  <!-- Automation cursor + spark -->
+  <path d="M138 114L194 156L167 161L180 192L165 198L152 167L134 186L138 114Z" fill="url(#cursor)" stroke="#0F172A" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M188 102L191 111L200 114L191 117L188 126L185 117L176 114L185 111L188 102Z" fill="#FDE047"/>
+</svg>

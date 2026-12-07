@@ -1,55 +1,44 @@
 ---
 name: scrape
-description: Extract and scrape data from web pages, read page content, get DOM structure, parse HTML elements, extract text or structured data from websites. Use when the user wants to scrape a page, extract information, get page text, read web content, parse HTML, or collect data from a website. 抓取数据、提取信息、爬取网页、解析HTML、采集数据、读取网页内容、提取表格、获取页面文本。
-allowed-tools: Bash, Read, Write
+description: >-
+  Extract structured data, tables, lists, cards, links, or clean text from web
+  pages, including paginated and infinite-scroll views. Use when the user wants
+  to collect, parse, or export data from a live website into JSON, CSV, or
+  Markdown. Don't use for simply opening/reading a single page (use navigate),
+  filling forms (use interact), or diagnosing errors (use debug).
 ---
 
 # Scrape
 
-Extract structured content and data from web pages.
+Extract clean, structured data from live rendered web pages (including client-rendered SPAs).
 
-## Extraction Methods
+## Choosing an Extraction Method
 
-| Method | Best For |
-|--------|----------|
-| Read page text | Quick text content |
-| Read DOM/HTML | Structured data, tables, lists |
-| Screenshot | Visual layout analysis |
+| Method | Best For | Commands / Tools |
+|--------|----------|------------------|
+| Accessibility Snapshot | Structured links, controls, headings, cards | `take_snapshot` (MCP) / `browser.py snapshot --format json` |
+| Scoped Visible Text | Articles, readable copy without markup noise | `browser.py text --selector "main"` |
+| Scoped DOM / HTML | Complex tables, nested attributes, metadata | `browser.py dom --selector "table" --max-chars 30000` |
+| Structured JS Extraction | Fast tabular/card extraction to JSON | `evaluate_script` (MCP, subject to JS policy) / `browser.py eval "<js>"` |
 
-## Patterns
+## Workflows
 
-### Extract All Text
-1. Navigate to URL
-2. Read page text content
-3. Return in structured format
+### 1. Structured Page Extraction
+1. Navigate to the URL and wait until target content is visible (`wait_for` / `browser.py wait --selector "..."`).
+2. Extract only the relevant container rather than dumping the entire document HTML.
+3. Normalize whitespace, deduplicate items, and format as requested (JSON, CSV, or Markdown table).
 
-### Extract Structured Data (tables, lists, cards)
-1. Navigate to URL
-2. Read the DOM
-3. Find target elements (table/list/card)
-4. Extract data from each element
-5. Return as structured JSON
+### 2. Pagination & Infinite Scroll
+- **Pagination**: Extract page 1 -> find the Next link/button in the snapshot (`uid`/`ref`) -> click -> wait for content update -> repeat up to the requested page limit.
+- **Infinite Scroll**: Capture initial item count -> scroll down (`browser.py scroll down 1200`) -> wait for new items -> stop once item count stabilizes or the target limit is reached.
+- **Multi-URL Parallelism (Antigravity App `v2.30+`)**: For independent public URLs, you may launch parallel `browser` subagents to speed up extraction across separate tabs.
 
-### Multi-Page Scraping
-1. Navigate to first page
-2. Read content
-3. Find "next page" link → click it
-4. Read next page content
-5. Repeat for N pages
-6. Return all collected data
+### 3. Saving Large Outputs
+- Write datasets exceeding ~50 rows directly to a file (`.json` or `.csv`) and show a small preview plus row count in chat.
 
-### Infinite Scroll Content
-1. Navigate to URL
-2. Read initial content
-3. Scroll down, wait for new content to load
-4. Read updated content
-5. Repeat until no new content
-6. Return accumulated data
+## Boundaries
 
-## Post-Extraction
+- Respect Browser Actuation Rules, site access prompts, and login walls; never bypass CAPTCHAs or bot challenges.
+- Prefer direct HTTP/API tools if the user explicitly asks for a public JSON API or static documentation page that doesn't require browser rendering.
 
-1. Parse and clean raw content
-2. Structure into user's desired format (JSON, table, CSV)
-3. Save to file for large datasets
-
-Refer to [browser-context](../browser-context/SKILL.md) for available tools per backend.
+See [browser-context](../browser-context/SKILL.md) for backend details.

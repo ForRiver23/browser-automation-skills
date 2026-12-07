@@ -1,8 +1,14 @@
 __pycache__/
 *.pyc
 *.pyo
+.pytest_cache/
 .env
 *.png
+*.jpg
+*.jpeg
 *.webp
+*.webm
+*.mp4
+recording_*/
 .browser_automation_cdp.json
 publish/

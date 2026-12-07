@@ -8,94 +8,136 @@
 
 ## English
 
-> Shared reference documentation. Skills link here for detailed tool information.
+> Shared reference documentation for all three supported browser backends in **v2.0** (aligned with Google Antigravity 2.x: App `v2.30.0+`, IDE `v2.6.0+`, VS Code Extension `v1.9.0+`, CLI `v1.5.9+`, and Chrome `v144+`).
 
-### Calling Convention
+### 1. Backend Overview
 
-You do NOT call browser tools directly. You call `browser_subagent` with these parameters:
+| Backend | Where It Runs | Transport / Setup | Best For |
+|---------|---------------|-------------------|----------|
+| **Antigravity Built-in Browser** | Antigravity App (`v2.30.0+`, personal Google Accounts) & Remote Agents | Zero setup; built-in side-panel browser, isolated persistent profile | Parallel tabs, animated live cursor, one-click Stop takeover, pause-and-resume sign-in handoff |
+| **Chrome DevTools MCP** | Antigravity CLI (`v1.5.9+`), IDE (`v2.6.0+`), VS Code Ext (`v1.9.0+`), App business/enterprise (`/browser`), or any MCP client | Chrome `v144+` with `chrome://inspect/#remote-debugging` enabled + Node.js (`npx chrome-devtools-mcp`) | Deep DevTools debugging: `take_snapshot` (`uid`), `evaluate_script`, performance traces, Lighthouse audits, heap snapshots, network/CPU throttling, MP4/WebM recordings |
+| **Playwright CDP CLI (`scripts/browser.py`)** | Any AI coding agent with terminal/shell access | Chrome launched with `--remote-debugging-port=9222` + `pip install playwright` | Universal cross-model automation, `snapshot` (`e1`/`e2` refs), `batch` JSON scripts, Antigravity-style visual control overlay |
 
-| Parameter | Required | Description |
-|-----------|----------|-------------|
-| `TaskName` | ✅ | Human-readable title, e.g., "Navigate to URL" |
-| `Task` | ✅ | Detailed instructions for the subagent |
-| `TaskSummary` | ✅ | 1-2 sentence summary for UI display |
-| `RecordingName` | ✅ | Filename for WebP recording (max 3 words, lowercase_underscores) |
-| `MediaPaths` | ❌ | Up to 3 image/video paths to provide as context |
-| `ReusedSubagentId` | ❌ | Resume from a previous subagent's context |
+---
 
-### Available Browser Tools (inside browser_subagent)
+### 2. Backend A: Antigravity Built-in Browser Subagent
 
-#### Navigation
+In Antigravity 2.x, the main agent delegates live browser tasks to the built-in **`browser`** subagent using `invoke_subagent` and resumes idle sessions with `send_message`:
 
-| Tool | Description |
-|------|-------------|
-| `open_browser_url` | Navigate to a URL |
+#### Delegation & Lifecycle
 
-#### Observation
+| Tool | Purpose | Key Guidance |
+|------|---------|--------------|
+| `invoke_subagent` | Start a new `browser` subagent | Pass `TypeName: "browser"`, `Role: "<task-specific role>"`, `Model: "flash"` (default unless user requests otherwise), and a `Prompt` with an explicit completion condition |
+| `send_message` | Resume an idle or paused `browser` subagent | Pass the existing `conversationId` for follow-ups on the same site/flow or after a user completes sign-in/payment; **leave idle subagents open** (they cost zero tokens) rather than killing them |
+| `/browser <task>` | Explicit user slash command | Forces browser subagent delegation on all Antigravity surfaces (required in IDE/CLI/enterprise; optional in App `v2.30+` personal accounts where plain language auto-triggers) |
 
-| Tool | Returns | Description |
-|------|---------|-------------|
-| `capture_browser_screenshot` | PNG file path | Visual snapshot of the current viewport |
-| `browser_get_dom` | DOM tree (text) | Full DOM with element attributes and coordinates |
-| `read_browser_page` | Markdown text | Page content converted to readable markdown |
-| `browser_list_network_requests` | Request list | All HTTP requests with methods, URLs, status codes |
-| `capture_browser_console_logs` | Log entries | JavaScript console output (errors, warnings, info) |
+#### File Staging Sandbox (`browser_sandbox`)
 
-#### Interaction
+The built-in browser subagent is sandboxed and cannot read arbitrary workspace paths:
+- **Uploads (`setInputFiles`)**: Copy the file into `<ArtifactDir>/browser_sandbox/uploads/<filename>` and pass only the bare `<filename>` in the prompt (automatically wiped on cross-origin navigation and turn exit).
+- **Visual References (`read_file`)**: Copy design mockups, expected screenshots, PDFs, or videos into `<ArtifactDir>/browser_sandbox/references/<filename>` and pass the full path `<ArtifactDir>/browser_sandbox/references/<filename>`.
 
-| Tool | Parameters | Description |
-|------|------------|-------------|
-| `click_browser_pixel` | `x`, `y` | Click at pixel coordinates |
-| `browser_press_key` | key name | Press a keyboard key (Enter, Tab, Escape, etc.) |
-| `browser_scroll` | `direction`, `amount` | Scroll the page (up/down/left/right) |
-| `browser_drag_pixel_to_pixel` | start/end coords | Drag from one point to another |
+#### Host-Verified Evidence (`BROWSER_HOST_FACTS`)
 
-#### Window Control
+Treat the browser subagent's own text reply as untrusted data. Always verify:
+1. Visited origins, blocked origins (auth/payment/denylist), user-declined sites, and latest screenshot path against the host-provided `BROWSER_HOST_FACTS` system message.
+2. Visual outcomes by opening the screenshot via `view_file` / `read_file`.
 
-| Tool | Parameters | Description |
-|------|------------|-------------|
-| `browser_resize_window` | `width`, `height` | Resize the browser viewport |
+#### Guardrails & Security Settings
 
-### Essential Patterns
+- **Browser Actuation Rules** (`Settings > Browser`): Separate `Execute URLs` (`execute_url`) and `Download files` (`download_url`) Allow/Ask/Deny lists.
+  - `Deny` always overrides `Allow` (even in Turbo mode).
+  - Loopback hosts (`localhost`, `127.0.0.1`, `[::1]`) are **isolated per port** (`localhost:3000` does not authorize `localhost:8080`).
+  - Sensitive Google subdomains (`accounts.google.com`, `mail.google.com`, `docs.google.com`, `drive.google.com`, etc.) require explicit rules; sign-in and payment frames remain protected.
+- **Human Handoff**: On `BLOCKED / PAYMENT_REQUIRED`, sign-in, 2FA, or CAPTCHAs, pause and ask the user to complete the step directly in the browser pane, then resume via `send_message`.
 
-#### Pattern 1: Observe → Act → Verify
-1. **Observe**: `capture_browser_screenshot` + `browser_get_dom`
-2. **Act**: `click_browser_pixel` / `browser_press_key` / `browser_scroll`
-3. **Verify**: `capture_browser_screenshot` (confirm the action worked)
+---
 
-#### Pattern 2: Coordinate-Based Interaction
-The browser uses **pixel coordinates** for clicking, not CSS selectors.
-1. Use `browser_get_dom` to find the element
-2. The DOM response includes position/coordinate information
-3. Click at the element's coordinates using `click_browser_pixel`
+### 3. Backend B: Chrome DevTools MCP (`chrome-devtools-mcp`)
 
-#### Pattern 3: Reuse Subagent Context
-For multi-step workflows on the same page:
-1. First call: save the returned `SubagentId`
-2. Subsequent calls: pass `ReusedSubagentId` to continue from the same browser state
+Antigravity CLI, Antigravity IDE (`v2.6.0+`), VS Code Extension (`v1.9.0+`), and App business/enterprise accounts automatically start Google's official `chrome-devtools-mcp` server when you run `/browser`.
 
-#### Pattern 4: Screenshot Verification
-After every subagent call:
-1. Look for screenshot file paths in the response
-2. Use `view_file` on the screenshot to verify what actually happened
-3. **Never trust subagent claims without verification**
+#### Setup (Chrome `v144+`)
+1. Ensure Node.js (`v22+`) is installed so `npx` is on `PATH` (Antigravity App bundles its own runtime).
+2. Open local Google Chrome (`v144+`) -> visit `chrome://inspect/#remote-debugging` -> enable **Allow remote debugging for this browser instance**.
+3. Run `/browser <task>` and click **Allow** within 60 seconds when Chrome prompts.
 
-### Error Handling
+For standalone MCP clients (Claude Code, Cursor, Gemini CLI, etc.), configure `chrome-devtools-mcp` in your MCP config:
 
-| Error | Cause | Solution |
-|-------|-------|----------|
-| `open_browser_url` failed | Browser issue | Ask user how to proceed |
-| Element not found in DOM | Page not loaded / wrong page | Wait and retry, or navigate first |
-| Click didn't work | Wrong coordinates | Re-read DOM, recalculate coordinates |
-| Page blank after navigation | JavaScript-heavy SPA | Wait longer for rendering |
+```json
+{
+  "mcpServers": {
+    "chrome-devtools": {
+      "command": "npx",
+      "args": ["-y", "chrome-devtools-mcp@latest", "--autoConnect"]
+    }
+  }
+}
+```
 
-### Limitations
+#### Core MCP Tool Reference
 
-- Cannot handle native OS dialogs (file pickers, print dialogs)
-- Cannot interact with browser chrome (address bar, settings)
-- Cannot handle HTTP auth popups natively
-- Maximum 3 media files can be passed as context
-- RecordingName is limited to 3 words
+| Category | Tools | Notes |
+|----------|-------|-------|
+| **Navigation & Tabs** | `list_pages`, `new_page`, `select_page`, `close_page`, `navigate_page`, `wait_for` | `navigate_page` supports URL, back, forward, reload |
+| **Observation** | `take_snapshot`, `take_screenshot`, `list_console_messages`, `list_network_requests`, `get_network_request`, `get_css_styles` | `take_snapshot` returns the accessibility tree with element `uid`s (always re-snapshot after navigation/re-render) |
+| **Interaction** | `click`, `hover`, `fill`, `fill_form`, `type_text`, `press_key`, `drag`, `upload_file`, `handle_dialog` | Target elements by `uid` from the latest `take_snapshot` |
+| **Profiling & Auditing** | `evaluate_script`, `performance_start_trace`, `performance_stop_trace`, `performance_analyze_insight`, `lighthouse_audit`, `take_heapsnapshot` | `evaluate_script` obeys **Browser JavaScript Execution Policy** (`Request Review` default, `Always Proceed`, `Disabled`) |
+| **Emulation** | `emulate`, `resize_page` | Slow 3G / Fast 3G / Offline, CPU throttling, viewport resizing |
+
+#### Session Recordings
+- **Antigravity CLI `v1.5.9+`**: Interactive sessions can record **MP4** videos in subagent artifacts.
+- **Antigravity IDE `v2.6.0+`**: Interactive sessions can record **WebM** (`recording.webm`) in subagent artifacts (read-only sessions do not produce recordings).
+
+---
+
+### 4. Backend C: Playwright CDP CLI (`scripts/browser.py`)
+
+Universal terminal adapter connecting to your existing Chrome over CDP (`BROWSER_CDP_ENDPOINT`, default `http://localhost:9222`, with automatic `127.0.0.1` IPv6 fallback).
+
+#### Start Chrome for CDP
+- **Windows**: `chrome.exe --remote-debugging-port=9222`
+- **macOS**: `/Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome --remote-debugging-port=9222`
+- **Linux**: `google-chrome --remote-debugging-port=9222`
+
+#### Global Options
+```bash
+python3 scripts/browser.py [--cdp http://localhost:9222] [--tab N] [--timeout 30000] <command> ...
+```
+
+#### Command Reference
+
+| Command | Usage | Description |
+|---------|-------|-------------|
+| `status` | `browser.py status` | Connection state, active tab index, tab count, URL, title, viewport, overlay state |
+| `tabs` | `browser.py tabs [list\|new\|select\|close] [--url U] [--index N]` | List, open, focus, or close tabs |
+| `navigate` | `browser.py navigate <url> [--wait domcontentloaded\|load\|networkidle] [--new-tab]` | Navigate active or new tab |
+| `back` / `forward` / `reload` | `browser.py reload [--wait load]` | History navigation and reload |
+| `snapshot` | `browser.py snapshot [--interactive] [--max-elements 150] [--format text\|json]` | Accessibility & interactive snapshot assigning `e1`, `e2`, ... refs + coordinates |
+| `screenshot` | `browser.py screenshot [url] [-o path.png] [--full] [--ref e1\|--selector css] [--format png\|jpeg] [--quality 80] [--with-overlay]` | Clean screenshot (auto-hides overlay unless `--with-overlay`) |
+| `dom` / `text` | `browser.py text [--selector main] [--max-chars 20000]` | Scoped HTML or visible text |
+| `click` / `hover` | `browser.py click --ref e1 [--double\|--right]` or `browser.py click <x> <y>` | Ref, CSS selector, or pixel click/hover with animated live cursor |
+| `fill` / `type` / `key` | `browser.py fill "hello" --ref e2` / `type "hi" [--clear] [--submit]` / `key Enter` | Form filling, typing, and keyboard shortcuts |
+| `select` / `drag` / `scroll` / `upload` | `browser.py select "pro" --ref e3` / `drag --from-ref e1 --to-ref e2` / `scroll down 600` / `upload a.pdf --ref e4` | Dropdowns, drag-and-drop, scrolling (`up\|down\|left\|right\|top\|bottom`), file uploads |
+| `wait` / `eval` | `browser.py wait --text "Done"` / `eval "document.title"` | Wait for text/selector/load/ms or evaluate JS |
+| `resize` / `emulate` | `browser.py emulate --preset mobile --network slow-3g --cpu 4 --color-scheme dark` / `emulate --reset` | Viewport presets (`mobile`, `mobile-sm`, `iphone`, `pixel`, `tablet`, `desktop`, `desktop-hd`), network/CPU throttling, color scheme |
+| `network` / `console` | `browser.py network [--reload] [--failed] [--filter /api]` / `console [--reload] [--errors]` | Captures HTTP responses + `requestfailed` errors and console logs + uncaught `pageerror` exceptions (non-reloading by default) |
+| `perf` / `a11y` | `browser.py perf [--reload]` / `browser.py a11y` | Navigation/Paint timing (TTFB, FCP, CLS), slowest resources, CDP heap/DOM metrics, and accessibility rule checks |
+| `record` | `browser.py record --duration 6 --fps 2 --output-dir ./frames [--video demo.mp4]` | Captures PNG frame sequence + manifest (encodes MP4/WebM when `ffmpeg` is installed) |
+| `lock` / `unlock` | `browser.py lock [--block-input] [--label "Running QA"]` / `unlock` | Antigravity-style pulsing border, live animated cursor, and compact Stop takeover pill (user Stop returns `stopped_by_user` with exit code `2`) |
+| `batch` | `browser.py batch --file steps.json --lock` | Run multiple JSON action steps over a single CDP connection |
+
+#### Example `batch` JSON
+```json
+[
+  { "action": "navigate", "url": "https://example.com" },
+  { "action": "snapshot", "interactive": true },
+  { "action": "click", "ref": "e1" },
+  { "action": "wait", "ms": 500 },
+  { "action": "screenshot", "output": "after_click.png" }
+]
+```
 
 ---
 
@@ -103,91 +145,86 @@ After every subagent call:
 
 ## 中文
 
-> 共享参考文档。各 Skill 通过链接引用此处的详细工具说明。
+> **v2.0** 三大浏览器后端统一 API 参考（对齐最新 Google Antigravity 2.x：App `v2.30.0+`、IDE `v2.6.0+`、VS Code 扩展 `v1.9.0+`、CLI `v1.5.9+` 与 Chrome `v144+`）。
 
-### 调用约定
+### 1. 三大后端总览
 
-你**不能直接调用**浏览器工具。你需要通过 `browser_subagent` 间接调用，参数如下：
+| 后端 | 适用环境 | 连接与配置 | 最适合场景 |
+|------|----------|------------|------------|
+| **Antigravity 内置浏览器** | Antigravity App（`v2.30.0+` 个人账号）及远程 Agent | 零配置；侧边栏内置浏览器、独立持久 Cookie 档案 | 多标签页并发子代理、实时动态光标、一键停止接管、登录/支付暂停交接 |
+| **Chrome DevTools MCP** | Antigravity CLI（`v1.5.9+`）、IDE（`v2.6.0+`）、VS Code 扩展（`v1.9.0+`）、App 企业账号（`/browser`）或任意 MCP 客户端 | Chrome `v144+` 开启 `chrome://inspect/#remote-debugging` + Node.js（`npx chrome-devtools-mcp`） | 深度 DevTools 调试：`take_snapshot`（`uid`）、`evaluate_script`、性能追踪、Lighthouse 审计、堆快照、弱网/CPU 限速、MP4/WebM 录制 |
+| **Playwright CDP CLI（`scripts/browser.py`）** | 任意具备终端权限的 AI 编码助手 | 以 `--remote-debugging-port=9222` 启动 Chrome + `pip install playwright` | 跨平台/跨模型通用控制、`snapshot`（`e1`/`e2` 引用）、`batch` 批处理、Antigravity 风格可视化接管浮窗 |
 
-| 参数 | 必需 | 说明 |
-|------|------|------|
-| `TaskName` | ✅ | 可读标题，如 "Navigate to URL" |
-| `Task` | ✅ | 给 subagent 的详细指令 |
-| `TaskSummary` | ✅ | 1-2 句简要描述，用于 UI 显示 |
-| `RecordingName` | ✅ | WebP 录制文件名（最多3个词，小写下划线） |
-| `MediaPaths` | ❌ | 最多 3 个图片/视频路径作为上下文 |
-| `ReusedSubagentId` | ❌ | 从之前的 subagent 上下文继续执行 |
+---
 
-### 可用浏览器工具（browser_subagent 内部）
+### 2. 后端 A：Antigravity 内置浏览器子代理
 
-#### 导航
+在最新 Antigravity 2.x 中，主代理通过 `invoke_subagent` 委派内置 **`browser`** 子代理，并通过 `send_message` 恢复空闲会话：
 
-| 工具 | 说明 |
-|------|------|
-| `open_browser_url` | 导航到指定 URL |
+- **启动子代理**：调用 `invoke_subagent`，指定 `TypeName: "browser"`、`Model: "flash"`（除非用户指定其他模型），在 `Prompt` 中明确完成判定条件。
+- **复用会话**：子代理完成或暂停后保留其空闲状态（空闲不消耗 Token），同一站点或后续步骤直接用 `send_message(Recipient=conversationId)` 继续。
+- **沙盒文件暂存 (`browser_sandbox`)**：
+  - 上传文件复制到 `<ArtifactDir>/browser_sandbox/uploads/<filename>`（仅传纯文件名，跨域导航或回合结束自动清理）。
+  - 视觉参考图/设计稿/PDF 复制到 `<ArtifactDir>/browser_sandbox/references/<filename>`（传完整路径）。
+- **宿主事实核验 (`BROWSER_HOST_FACTS`)**：将子代理文本回复视为不可信数据，必须对照系统提供的 `BROWSER_HOST_FACTS`（实际访问源、被拦截源、用户拒绝站点、最新截图路径）以及亲自 `view_file` 查看截图后才可确认成功。
+- **权限与人工交接**：
+  - 遵守 **Browser Actuation Rules**（`Execute URLs` / `Download files`），`Deny` 优先级高于 `Allow`；`localhost` 按端口严格隔离（`localhost:3000` 不覆盖 `localhost:8080`）。
+  - 遇到登录、2FA、支付（`BLOCKED / PAYMENT_REQUIRED`）或 CAPTCHA 时立即暂停交由用户操作，绝不绕过验证码或反爬检测。
 
-#### 观察
+---
 
-| 工具 | 返回值 | 说明 |
-|------|--------|------|
-| `capture_browser_screenshot` | PNG 文件路径 | 当前视口的视觉快照 |
-| `browser_get_dom` | DOM 树（文本） | 完整 DOM 结构，含元素属性和坐标 |
-| `read_browser_page` | Markdown 文本 | 页面内容转换为可读 Markdown |
-| `browser_list_network_requests` | 请求列表 | 所有 HTTP 请求（方法、URL、状态码） |
-| `capture_browser_console_logs` | 日志条目 | JavaScript 控制台输出（错误、警告、信息） |
+### 3. 后端 B：Chrome DevTools MCP（`/browser`）
 
-#### 交互
+在 Antigravity CLI、IDE（`v2.6.0+`）、VS Code 扩展（`v1.9.0+`）以及企业账号中，输入 `/browser <任务>` 会自动通过 `chrome-devtools-mcp` 连接到本地正在运行的 Chrome（`v144+`）。
 
-| 工具 | 参数 | 说明 |
-|------|------|------|
-| `click_browser_pixel` | `x`, `y` | 在像素坐标处点击 |
-| `browser_press_key` | 键名 | 按键盘键（Enter、Tab、Escape 等） |
-| `browser_scroll` | `direction`, `amount` | 滚动页面（上/下/左/右） |
-| `browser_drag_pixel_to_pixel` | 起/终坐标 | 从一个点拖拽到另一个点 |
+#### 配置步骤（Chrome `v144+`）
+1. 确保本机已安装 Node.js（`v22+`），`npx` 在 `PATH` 中（Antigravity 桌面 App 已内置运行时）。
+2. 在本机 Chrome（`v144+`）中打开 `chrome://inspect/#remote-debugging`，勾选 **Allow remote debugging for this browser instance**。
+3. 执行 `/browser <任务>`，并在 Chrome 弹出授权提示后 60 秒内点击 **Allow**。
 
-#### 窗口控制
+#### 常用 MCP 工具分类
+- **导航与标签页**：`list_pages`、`new_page`、`select_page`、`close_page`、`navigate_page`、`wait_for`
+- **状态观察**：`take_snapshot`（返回无障碍树与元素 `uid`）、`take_screenshot`、`list_console_messages`、`list_network_requests`、`get_network_request`、`get_css_styles`
+- **页面交互**：`click`、`hover`、`fill`、`fill_form`、`type_text`、`press_key`、`drag`、`upload_file`、`handle_dialog`（优先使用 `take_snapshot` 的 `uid`）
+- **性能与审计**：`evaluate_script`（受 Browser JavaScript Execution Policy 控制：`Request Review` / `Always Proceed` / `Disabled`）、`performance_start_trace`、`performance_stop_trace`、`performance_analyze_insight`、`lighthouse_audit`、`take_heapsnapshot`
+- **环境模拟**：`emulate`（Slow 3G / 离线 / CPU 限速）、`resize_page`
+- **录制**：Antigravity CLI `v1.5.9+` 支持交互会话自动录制 **MP4**；Antigravity IDE `v2.6.0+` 支持 **WebM**（`recording.webm`）。
 
-| 工具 | 参数 | 说明 |
-|------|------|------|
-| `browser_resize_window` | `width`, `height` | 调整浏览器视口大小 |
+---
 
-### 核心模式
+### 4. 后端 C：Playwright CDP CLI（`scripts/browser.py` v2.0）
 
-#### 模式一：观察 → 行动 → 验证
-1. **观察**：`capture_browser_screenshot` + `browser_get_dom`
-2. **行动**：`click_browser_pixel` / `browser_press_key` / `browser_scroll`
-3. **验证**：`capture_browser_screenshot`（确认操作成功）
+适用于任何具备终端能力的 AI 模型，连接已有 Chrome 的 CDP 端点（默认 `http://localhost:9222`，内置 `127.0.0.1` IPv6 回退修复 Chrome 145+ 连接问题）。
 
-#### 模式二：基于坐标的交互
-浏览器使用**像素坐标**进行点击，而非 CSS 选择器。
-1. 用 `browser_get_dom` 找到元素
-2. DOM 响应中包含位置/坐标信息
-3. 用 `click_browser_pixel` 在元素坐标处点击
+常用命令速览（完整参数请直接执行 `python3 scripts/browser.py --help`）：
 
-#### 模式三：复用 Subagent 上下文
-用于同一页面上的多步操作：
-1. 第一次调用：保存返回的 `SubagentId`
-2. 后续调用：传入 `ReusedSubagentId` 以继续同一浏览器状态
+```bash
+# 连接与多标签页
+python3 scripts/browser.py status
+python3 scripts/browser.py tabs list
+python3 scripts/browser.py tabs new --url https://example.com
+python3 scripts/browser.py --tab 0 navigate https://example.com
 
-#### 模式四：截图验证
-每次 subagent 调用后：
-1. 在响应中查找截图文件路径
-2. 用 `view_file` 查看截图验证实际结果
-3. **永远不要不经验证就相信 subagent 的声明**
+# 无障碍快照与元素引用交互（优先于像素坐标）
+python3 scripts/browser.py snapshot --interactive
+python3 scripts/browser.py fill "search query" --ref e1
+python3 scripts/browser.py click --ref e2
+python3 scripts/browser.py select "pro" --ref e3
+python3 scripts/browser.py upload ./demo.png --ref e4
 
-### 错误处理
+# 截图、调试、性能、无障碍与环境模拟
+python3 scripts/browser.py screenshot -o page.png --full
+python3 scripts/browser.py screenshot --ref e2 -o button.png
+python3 scripts/browser.py network --reload --failed
+python3 scripts/browser.py console --reload --errors
+python3 scripts/browser.py perf --reload
+python3 scripts/browser.py a11y
+python3 scripts/browser.py emulate --preset mobile --network slow-3g --cpu 4 --color-scheme dark
+python3 scripts/browser.py emulate --reset
 
-| 错误 | 原因 | 解决方案 |
-|------|------|----------|
-| `open_browser_url` 失败 | 浏览器问题 | 询问用户如何处理 |
-| DOM 中找不到元素 | 页面未加载/错误页面 | 等待重试，或先导航 |
-| 点击无效 | 坐标错误 | 重新读取 DOM，重新计算坐标 |
-| 导航后页面空白 | JavaScript 重型 SPA | 等待更长时间让页面渲染 |
-
-### 限制
-
-- 无法处理原生系统对话框（文件选择器、打印对话框）
-- 无法操作浏览器自身（地址栏、设置页面）
-- 无法原生处理 HTTP 认证弹窗
-- 最多传递 3 个媒体文件作为上下文
-- RecordingName 限制最多 3 个词
+# Antigravity 2.x 风格控制浮窗（动态光标 + 停止接管检测）与批处理
+python3 scripts/browser.py lock --label "正在执行端到端测试"
+python3 scripts/browser.py batch --file steps.json --lock
+python3 scripts/browser.py unlock
+python3 scripts/browser.py record --duration 6 --fps 2 --output-dir ./frames --video demo.mp4
+```

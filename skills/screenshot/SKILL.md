@@ -1,42 +1,47 @@
 ---
 name: screenshot
-description: Capture a screenshot of the current browser page or a specific URL. Use when the user wants to see what a page looks like, take a screenshot, capture the screen, get a visual snapshot, preview a website, or check the appearance of a page. 截图、截屏、页面快照、网页预览、查看页面外观、屏幕捕获、全页截图。
-allowed-tools: Bash, Read, Write
+description: >-
+  Capture visual screenshots of the current page, a specific URL, an individual
+  element, full scrollable pages, or responsive/dark-mode viewports. Use when
+  the user wants to see how a page looks, preview a layout, capture a visual
+  snapshot, or compare against a reference mockup. Don't use for video
+  recordings (use record) or full QA reports (use test).
 ---
 
 # Screenshot
 
-Capture visual screenshots of web pages.
+Capture clean visual snapshots of web pages across viewports, themes, or specific elements.
 
-## Modes
+## Capture Modes
 
-### Current Page
-1. Capture a screenshot of the current viewport
+Choose the mode that matches the request (see [browser-context](../browser-context/SKILL.md) for backend selection):
 
-### Specific URL
-1. Navigate to the URL
-2. Wait for the page to load
-3. Capture a screenshot
+### 1. Current Viewport or Specific URL
+- **Antigravity Built-in**: Delegate to `browser` subagent to open the URL (if specified), wait for main content, and capture a screenshot.
+- **Chrome DevTools MCP**: `navigate_page` (if URL given) -> wait briefly for render stability -> `take_screenshot`.
+- **Playwright CLI**: `python3 scripts/browser.py screenshot [url] -o page.png` (automatically hides the control overlay unless `--with-overlay` is passed).
 
-### Full Page (scroll capture)
-1. Capture the current viewport
-2. Scroll down
-3. Capture again
-4. Repeat until page bottom
+### 2. Full Page
+- **Playwright CLI**: `python3 scripts/browser.py screenshot [url] --full -o full.png`.
+- **MCP / Built-in**: Use full-page screenshot option if supported, or capture viewport-by-viewport while scrolling.
 
-### Custom Viewport
-1. Resize the browser to the target dimensions
-2. Navigate (if needed)
-3. Capture screenshot
+### 3. Single Element
+- Capture a snapshot first (`take_snapshot` / `scripts/browser.py snapshot`), then target the element:
+  - **Chrome DevTools MCP**: `take_screenshot` with element `uid`.
+  - **Playwright CLI**: `python3 scripts/browser.py screenshot --ref e1 -o component.png` (or `--selector ".hero"`).
 
-### Common Resolutions
-- Mobile: 375×667
-- Tablet: 768×1024
-- Desktop: 1920×1080
+### 4. Responsive & Theme Matrix
+Common viewport presets (`scripts/browser.py emulate --preset <name>` or `resize_page`):
+- **Mobile**: `390×844` (`mobile` / `iphone`) or `375×667` (`mobile-sm`)
+- **Tablet**: `768×1024` (`tablet`)
+- **Desktop**: `1440×900` (`desktop`) or `1920×1080` (`desktop-hd`)
+- **Color Scheme**: `scripts/browser.py emulate --color-scheme dark` (or `light`) before capturing to verify dark-mode styling.
 
-## After Capture
+### 5. Reference Mockup Comparison (Antigravity)
+- Stage the expected mockup image at `<ArtifactDir>/browser_sandbox/references/<filename>` and pass that full path in the `browser` subagent prompt so it can inspect the reference side-by-side.
 
-1. View the screenshot file to verify success
-2. Report or embed the result
+## Verification
 
-Refer to [browser-context](../browser-context/SKILL.md) for available tools per backend.
+1. Always inspect the resulting image file (`view_file` / `read_file`) before reporting success.
+2. Confirm no broken images, clipped modals, or half-loaded skeleton states appear in the capture.
+3. On Antigravity, cross-check the latest screenshot path against `BROWSER_HOST_FACTS`.
